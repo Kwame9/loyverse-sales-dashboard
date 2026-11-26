@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://www.gstatic.com/charts/loader.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/dark.css">
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+  <style>
+    :root {
+      --bg: #1E2226;
+      --card-bg: #262B30;
+      --sky-blue: #99DBF8;
+      --gold: #D4AF7A;
+      --slate: #8D97A0;
+      --heading: #F1F3F4;
+      --body: #B0B8C1;
+      --positive: #66BB6A;
+      --negative: #EF5350;
+    }
+    * { box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--body);
+      font-family: 'Roboto', sans-serif;
+      margin: 0;
+      padding: 28px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font-family: 'Poppins', sans-serif;
+      color: var(--heading);
+      font-size: 24px;
+      margin: 0;
+    }
+    .filters {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 24px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .filters label { font-size: 13px; color: var(--body); }
+    .filters input, .filters select {
+      background: var(--card-bg);
+      border: 1px solid var(--slate);
+      color: var(--heading);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-family: inherit;
+    }
+    #date-range-input { min-width: 220px; cursor: pointer; }
+    .filters button {
+      background: var(--sky-blue);
+      color: #1E2226;
+      border: none;
+      padding: 9px 18px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .filters button:hover { opacity: 0.9; }
+    .filters button.reset-btn {
+      background: transparent;
+      color: var(--body);
+      border: 1px solid var(--slate);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .kpi-card { background: var(--card-bg); border-radius: 10px; padding: 18px; }
+    .kpi-label { font-size: 13px; color: var(--body); margin-bottom: 6px; }
+    .kpi-value { font-family: 'Poppins', sans-serif; font-size: 26px; color: var(--sky-blue); font-weight: 700; }
+    .kpi-change { font-size: 12px; margin-top: 6px; }
+    .kpi-change.positive { color: var(--positive); }
+    .kpi-change.negative { color: var(--negative); }
+    .chart-card { background: var(--card-bg); border-radius: 10px; padding: 18px; margin-bottom: 24px; }
+    .chart-card h2 { font-family: 'Poppins', sans-serif; color: var(--heading); font-size: 16px; margin: 0 0 12px 0; }
+    .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 800px) { .chart-row { grid-template-columns: 1fr; } }
+    #revenue-trend-chart, #qty-trend-chart { width: 100%; height: 340px; }
+    #revenue-category-chart, #units-category-chart { width: 100%; height: 320px; }
+    .loading { color: var(--body); font-size: 14px; padding: 8px 0; }
+
+    /* Tint Flatpickr's selected-range accent to match the Sky Blue theme */
+    .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange {
+      background: var(--sky-blue) !important;
+      border-color: var(--sky-blue) !important;
+      color: #1E2226 !important;
+    }
+    .flatpickr-day.inRange {
+      background: rgba(153, 219, 248, 0.25) !important;
+      border-color: transparent !important;
+    }
+
+    /* ---- Loading feedback ---- */
+    .progress-bar {
+      height: 3px;
+      margin: -12px 0 20px 0;
+      border-radius: 2px;
+      background: transparent;
+      overflow: hidden;
+      position: relative;
+    }
+    .progress-bar::after {
+      content: '';
+      position: absolute;
+      top: 0; left: -40%;
+      width: 40%; height: 100%;
+      background: linear-gradient(90deg, transparent, var(--sky-blue), transparent);
+      opacity: 0;
+    }
+    body.is-loading .progress-bar::after {
+      opacity: 1;
+      animation: slide 1.1s ease-in-out infinite;
+    }
+    @keyframes slide { from { left: -40%; } to { left: 100%; } }
+
+    #dashboard-content { transition: opacity 0.25s ease; }
+    body.is-loading #dashboard-content { opacity: 0.45; pointer-events: none; }
+
+    .filters button:disabled { cursor: progress; opacity: 0.7; }
+    .filters button .spinner {
+      display: inline-block;
+      width: 12px; height: 12px;
+      margin-right: 8px;
+      vertical-align: -2px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .kpi-card { animation: fadeUp 0.35s ease both; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .kpi-card, body.is-loading .progress-bar::after, .filters button .spinner { animation: none; }
+    }
+
+    /* ---- Page tabs ---- */
+    .tabs { display: flex; gap: 8px; margin: 0 0 24px 0; border-bottom: 1px solid #3A4048; flex-wrap: wrap; }
+    .tab {
+      background: transparent; border: none; color: var(--body);
+      font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 14px;
+      padding: 10px 18px; cursor: pointer;
+      border-bottom: 3px solid transparent; margin-bottom: -1px;
+    }
+    .tab:hover { color: var(--heading); }
+    .tab.active { color: var(--sky-blue); border-bottom-color: var(--sky-blue); }
+    .page[hidden] { display: none !important; }
+
+    /* ---- Website traffic page ---- */
+    .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filters button.preset {
+      background: transparent; color: var(--body);
+      border: 1px solid var(--slate); padding: 8px 12px; font-weight: 500;
+    }
+    .filters button.preset.active {
+      background: rgba(153, 219, 248, 0.18);
+      border-color: var(--sky-blue); color: var(--sky-blue);
+    }
+    #traffic-date-range { min-width: 220px; cursor: pointer; }
+    .note { font-size: 12px; color: var(--slate); margin: -4px 0 16px 0; }
+    #traffic-content { transition: opacity 0.25s ease; }
+    body.traffic-loading #traffic-content { opacity: 0.45; pointer-events: none; }
+    body.traffic-loading #page-traffic .progress-bar::after {
+      opacity: 1;
+      animation: slide 1.1s ease-in-out infinite;
+    }
+    #traffic-trend-chart { width: 100%; height: 340px; }
+    #channel-chart, #device-chart { width: 100%; height: 320px; }
+    .error-box { color: #EF9A9A; font-size: 14px; padding: 8px 0; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1 id="page-title">Sales Dashboard</h1>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tab-sales" onclick="showPage('sales')">Sales</button>
+    <button class="tab" id="tab-traffic" onclick="showPage('traffic')">Website Traffic</button>
+  </div>
+
+  <div id="page-sales" class="page">
+  <div class="filters">
+    <label>Date Range (applies to scorecards and category charts)
+      <input type="text" id="date-range-input" placeholder="Select date range">
+    </label>
+    <label>Category (applies to trend charts and scorecards)
+      <select id="category-filter">
+        <option value="">All Categories</option>
+      </select>
+    </label>
+    <button id="apply-btn" onclick="loadData('apply')">Apply</button>
+    <button id="reset-btn" onclick="resetFilters()" class="reset-btn">Reset Filters</button>
+  </div>
+  <div class="progress-bar"></div>
+
+  <div id="dashboard-content">
+  <div class="kpi-grid" id="kpi-grid">
+    <div class="loading">Loading KPIs…</div>
+  </div>
+
+  <div class="chart-card">
+    <h2>YoY Revenue Trend</h2>
+    <div id="revenue-trend-chart"><div class="loading">Loading chart…</div></div>
+  </div>
+
+  <div class="chart-card">
+    <h2>YoY Quantity Sold Trend</h2>
+    <div id="qty-trend-chart"><div class="loading">Loading chart…</div></div>
+  </div>
+
+  <div class="chart-row">
+    <div class="chart-card">
+      <h2>Revenue by Category</h2>
+      <div id="revenue-category-chart"><div class="loading">Loading chart…</div></div>
+    </div>
+    <div class="chart-card">
+      <h2>Units Sold by Category</h2>
+      <div id="units-category-chart"><div class="loading">Loading chart…</div></div>
+    </div>
+  </div>
+  </div>
+
+  </div><!-- /page-sales -->
+
+  <div id="page-traffic" class="page" hidden>
+    <div class="filters">
+      <div class="presets">
+        <button type="button" class="preset" data-days="7" onclick="setTrafficPreset(7)">7 days</button>
+        <button type="button" class="preset" data-days="30" onclick="setTrafficPreset(30)">30 days</button>
+        <button type="button" class="preset" data-days="90" onclick="setTrafficPreset(90)">90 days</button>
+        <button type="button" class="preset" data-days="365" onclick="setTrafficPreset(365)">12 months</button>
+      </div>
+      <label>Date Range
+        <input type="text" id="traffic-date-range" placeholder="Select date range">
+      </label>
+      <button id="traffic-apply-btn" onclick="loadTraffic('apply')">Apply</button>
+      <button id="traffic-reset-btn" onclick="resetTraffic()" class="reset-btn">Reset (last 30 days)</button>
+    </div>
+    <div class="progress-bar"></div>
+
+    <div id="traffic-content">
+      <div class="note" id="traffic-note"></div>
+
+      <div class="kpi-grid" id="traffic-kpi-grid">
+        <div class="loading">Loading website traffic…</div>
+      </div>
+
+      <div class="chart-card">
+        <h2>Visitors and Sessions Over Time</h2>
+        <div id="traffic-trend-chart"><div class="loading">Loading chart…</div></div>
+      </div>
+
+      <div class="chart-row">
+        <div class="chart-card">
+          <h2>Sessions by Channel</h2>
+          <div id="channel-chart"><div class="loading">Loading chart…</div></div>
+        </div>
+        <div class="chart-card">
+          <h2>Top Traffic Sources (Sessions)</h2>
+          <div id="source-chart"><div class="loading">Loading chart…</div></div>
+        </div>
+      </div>
+
+      <div class="chart-row">
+        <div class="chart-card">
+          <h2>Sessions by Device</h2>
+          <div id="device-chart"><div class="loading">Loading chart…</div></div>
+        </div>
+        <div class="chart-card">
+          <h2>Top Countries (Active Users)</h2>
+          <div id="country-chart"><div class="loading">Loading chart…</div></div>
+        </div>
+      </div>
+
+      <div class="chart-row">
+        <div class="chart-card">
+          <h2>Top Pages (Page Views)</h2>
+          <div id="pages-chart"><div class="loading">Loading chart…</div></div>
+        </div>
+        <div class="chart-card">
+          <h2>Top Cities (Active Users)</h2>
+          <div id="city-chart"><div class="loading">Loading chart…</div></div>
+        </div>
+      </div>
+    </div>
+  </div><!-- /page-traffic -->
+
+  <script>
+    var chartsReady = false;
+    google.charts.load('current', { packages: ['corechart', 'bar'] });
+    google.charts.setOnLoadCallback(function () { chartsReady = true; loadData(); });
+
+    var CURRENT_YEAR = new Date().getFullYear();
+    var PRIOR_YEAR = CURRENT_YEAR - 1;
+    var MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    var categoryDropdownPopulated = false;
+
+    // Flatpickr range picker — stores the selected start/end as plain
+    // 'YYYY-MM-DD' strings in these two variables, which loadData() reads.
+    var selectedStartDate = '';
+    var selectedEndDate = '';
+
+    var datePicker = flatpickr('#date-range-input', {
+      mode: 'range',
+      dateFormat: 'Y-m-d',
+      onChange: function (selectedDates, dateStr, instance) {
+        if (selectedDates.length === 2) {
+          selectedStartDate = instance.formatDate(selectedDates[0], 'Y-m-d');
+          selectedEndDate = instance.formatDate(selectedDates[1], 'Y-m-d');
+        }
+      }
+    });
+
+    function resetFilters() {
+      datePicker.clear();
+      selectedStartDate = '';
+      selectedEndDate = '';
+      document.getElementById('category-filter').value = '';
+      loadData('reset');
+    }
+
+    // Shows/hides all loading feedback: spinner on the clicked button, both buttons
+    // disabled to prevent double-clicks, progress bar, and dimmed content.
+    var isLoading = false;
+    function setLoading(on, source) {
+      isLoading = on;
+      document.body.classList.toggle('is-loading', on);
+      var apply = document.getElementById('apply-btn');
+      var reset = document.getElementById('reset-btn');
+      apply.disabled = on;
+      reset.disabled = on;
+      apply.innerHTML = (on && source === 'apply') ? '<span class="spinner"></span>Applying…' : 'Apply';
+      reset.innerHTML = (on && source === 'reset') ? '<span class="spinner"></span>Resetting…' : 'Reset Filters';
+    }
+
+    function fmtMoney(n) {
+      return 'GH₵' + Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function fmtChange(pct) {
+      if (pct === null || pct === undefined || isNaN(pct)) return '';
+      var cls = pct >= 0 ? 'positive' : 'negative';
+      var arrow = pct >= 0 ? '▲' : '▼';
+      return '<div class="kpi-change ' + cls + '">' + arrow + ' ' + Math.abs(pct).toFixed(1) + '% vs last year</div>';
+    }
+
+    function renderKpis(kpis) {
+      var grid = document.getElementById('kpi-grid');
+      grid.innerHTML =
+        '<div class="kpi-card"><div class="kpi-label">Total Revenue</div><div class="kpi-value">' + fmtMoney(kpis.revenue) + '</div>' + fmtChange(kpis.revenueChangePct) + '</div>' +
+        '<div class="kpi-card"><div class="kpi-label">Units Sold</div><div class="kpi-value">' + kpis.units + '</div>' + fmtChange(kpis.unitsChangePct) + '</div>' +
+        '<div class="kpi-card"><div class="kpi-label">Transactions</div><div class="kpi-value">' + kpis.transactions + '</div>' + fmtChange(kpis.transactionsChangePct) + '</div>' +
+        '<div class="kpi-card"><div class="kpi-label">Avg Transaction Value</div><div class="kpi-value">' + fmtMoney(kpis.avgTransaction) + '</div>' + fmtChange(kpis.avgTransactionChangePct) + '</div>';
+    }
+
+    function populateCategoryDropdown(categories) {
+      if (categoryDropdownPopulated) return;
+      var select = document.getElementById('category-filter');
+      categories.forEach(function (c) {
+        var opt = document.createElement('option');
+        opt.value = c.category;
+        opt.textContent = c.category;
+        select.appendChild(opt);
+      });
+      categoryDropdownPopulated = true;
+    }
+
+    function renderYearlyTrend(elementId, trend) {
+      var dataTable = new google.visualization.DataTable();
+      dataTable.addColumn('string', 'Month');
+      trend.forEach(function (series) { dataTable.addColumn('number', series.year); });
+
+      for (var m = 0; m < 12; m++) {
+        var row = [MONTH_NAMES[m]];
+        trend.forEach(function (series) { row.push(series.values[m]); });
+        dataTable.addRow(row);
+      }
+
+      var seriesOptions = {};
+      trend.forEach(function (series, i) {
+        var year = Number(series.year);
+        if (year === CURRENT_YEAR) {
+          seriesOptions[i] = { color: '#99DBF8', lineWidth: 4, pointSize: 5 };
+        } else if (year === PRIOR_YEAR) {
+          seriesOptions[i] = { color: '#D4AF7A', lineWidth: 2, pointSize: 3 };
+        } else {
+          seriesOptions[i] = { color: '#5A626A', lineWidth: 1, pointSize: 0 };
+        }
+      });
+
+      var options = {
+        backgroundColor: 'transparent',
+        legend: { position: 'bottom', textStyle: { color: '#B0B8C1' }, alignment: 'center' },
+        hAxis: { textStyle: { color: '#F1F3F4' }, gridlines: { color: '#3A4048' } },
+        vAxis: { textStyle: { color: '#F1F3F4' }, gridlines: { color: '#3A4048' } },
+        chartArea: { width: '88%', height: '68%' },
+        series: seriesOptions
+      };
+
+      var chart = new google.visualization.LineChart(document.getElementById(elementId));
+      chart.draw(dataTable, options);
+    }
+
+    function renderCategoryBar(elementId, categories, barColor, isCurrency) {
+      var dataTable = new google.visualization.DataTable();
+      dataTable.addColumn('string', 'Category');
+      dataTable.addColumn('number', 'Value');
+      dataTable.addColumn({ type: 'string', role: 'annotation' });
+
+      categories.forEach(function (c) {
+        var label = (isCurrency ? 'GH₵' : '') + formatValueLabel(c.value);
+        dataTable.addRow([c.category, c.value, label]);
+      });
+
+      // Give every category a fixed row height so wrapped labels can't collide
+      // (Google Charts silently drops any label that overlaps its neighbour), and
+      // reserve enough room on the left for long names to sit on a single line.
+      var ROW_HEIGHT = 34;
+      var container = document.getElementById(elementId);
+      var chartHeight = Math.max(320, categories.length * ROW_HEIGHT + 60);
+      container.style.height = chartHeight + 'px';
+
+      var leftPad = Math.min(240, Math.round(container.clientWidth * 0.4));
+      var rightPad = isCurrency ? 120 : 70; // room for the value labels outside the bars
+
+      var options = {
+        backgroundColor: 'transparent',
+        height: chartHeight,
+        legend: { position: 'none' },
+        colors: [barColor],
+        hAxis: { textStyle: { color: '#F1F3F4' }, gridlines: { color: '#3A4048' } },
+        vAxis: { textStyle: { color: '#F1F3F4', fontSize: 12 } },
+        chartArea: { left: leftPad, right: rightPad, top: 10, bottom: 40 },
+        annotations: { alwaysOutside: true, textStyle: { color: '#F1F3F4', fontSize: 11 } },
+        bar: { groupWidth: '70%' }
+      };
+
+      var chart = new google.visualization.BarChart(container);
+      chart.draw(dataTable, options);
+    }
+
+    function formatValueLabel(n) {
+      return Number(n) >= 1000 ? Math.round(n).toLocaleString() : String(Math.round(n));
+    }
+
+    function loadData(source) {
+      if (isLoading) return;
+      setLoading(true, source);
+      var category = document.getElementById('category-filter').value;
+
+      google.script.run
+        .withSuccessHandler(function (data) {
+          if (data.error) {
+            document.getElementById('kpi-grid').innerHTML = '<div class="loading">' + data.error + '</div>';
+            setLoading(false);
+            return;
+          }
+          renderKpis(data.kpis);
+          renderYearlyTrend('revenue-trend-chart', data.revenueTrend);
+          renderYearlyTrend('qty-trend-chart', data.qtyTrend);
+          renderCategoryBar('revenue-category-chart', data.categoriesByRevenue, '#99DBF8', true);
+          renderCategoryBar('units-category-chart', data.categoriesByUnits, '#D4AF7A', false);
+          populateCategoryDropdown(data.categoriesByRevenue);
+          setLoading(false);
+        })
+        .withFailureHandler(function (err) {
+          document.getElementById('kpi-grid').innerHTML = '<div class="loading">Error: ' + err.message + '</div>';
+          setLoading(false);
+        })
+        .getDashboardData(selectedStartDate, selectedEndDate, category);
+    }
+
+    // =====================================================================
+    //  PAGE SWITCHING
+    // =====================================================================
+    var currentPage = 'sales';
+    var trafficLoadedOnce = false;
+    var pendingTrafficRender = false;
+    var lastTrafficData = null;
+
+    function showPage(name) {
+      currentPage = name;
+      document.getElementById('page-sales').hidden = (name !== 'sales');
+      document.getElementById('page-traffic').hidden = (name !== 'traffic');
+      document.getElementById('tab-sales').classList.toggle('active', name === 'sales');
+      document.getElementById('tab-traffic').classList.toggle('active', name === 'traffic');
+      document.getElementById('page-title').textContent =
+        name === 'sales' ? 'Sales Dashboard' : 'Website Traffic Dashboard';
+
+      if (name === 'traffic') {
+        if (pendingTrafficRender && lastTrafficData) {
+          // A load finished while this page was hidden; draw now that it has a width.
+          pendingTrafficRender = false;
+          renderTraffic(lastTrafficData);
+        } else if (!trafficLoadedOnce && chartsReady && !trafficLoading) {
+          loadTraffic('initial');
+        }
+      }
+    }
+
+    // =====================================================================
+    //  WEBSITE TRAFFIC PAGE
+    // =====================================================================
+    var trafficStart = '';
+    var trafficEnd = '';
+    var trafficLoading = false;
+    var DONUT_COLORS = ['#99DBF8', '#D4AF7A', '#8D97A0', '#66BB6A', '#A389D4', '#EF9A9A', '#5A626A'];
+
+    var trafficPicker = flatpickr('#traffic-date-range', {
+      mode: 'range',
+      dateFormat: 'Y-m-d',
+      maxDate: 'today',
+      onChange: function (selectedDates, dateStr, instance) {
+        if (selectedDates.length === 2) {
+          trafficStart = instance.formatDate(selectedDates[0], 'Y-m-d');
+          trafficEnd = instance.formatDate(selectedDates[1], 'Y-m-d');
+          highlightPreset(null);
+        }
+      }
+    });
+
+    function highlightPreset(days) {
+      var buttons = document.querySelectorAll('#page-traffic .preset');
+      for (var i = 0; i < buttons.length; i++) {
+        buttons[i].classList.toggle('active', days !== null && Number(buttons[i].getAttribute('data-days')) === days);
+      }
+    }
+
+    // Sets the picker and the stored range to "the last N days, ending today".
+    function setTrafficRange(days) {
+      var end = new Date();
+      var start = new Date();
+      start.setDate(end.getDate() - (days - 1));
+      trafficPicker.setDate([start, end], false);
+      trafficStart = trafficPicker.formatDate(start, 'Y-m-d');
+      trafficEnd = trafficPicker.formatDate(end, 'Y-m-d');
+      highlightPreset(days);
+    }
+
+    function setTrafficPreset(days) {
+      if (trafficLoading) return;
+      setTrafficRange(days);
+      loadTraffic('apply');
+    }
+
+    function resetTraffic() {
+      if (trafficLoading) return;
+      setTrafficRange(30);
+      loadTraffic('reset');
+    }
+
+    function setTrafficLoading(on, source) {
+      trafficLoading = on;
+      document.body.classList.toggle('traffic-loading', on);
+      var apply = document.getElementById('traffic-apply-btn');
+      var reset = document.getElementById('traffic-reset-btn');
+      apply.disabled = on;
+      reset.disabled = on;
+      var presets = document.querySelectorAll('#page-traffic .preset');
+      for (var i = 0; i < presets.length; i++) { presets[i].disabled = on; }
+      apply.innerHTML = (on && source === 'apply') ? '<span class="spinner"></span>Applying…' : 'Apply';
+      reset.innerHTML = (on && source === 'reset') ? '<span class="spinner"></span>Resetting…' : 'Reset (last 30 days)';
+    }
+
+    function showTrafficError(message) {
+      var grid = document.getElementById('traffic-kpi-grid');
+      grid.innerHTML = '';
+      var box = document.createElement('div');
+      box.className = 'error-box';
+      box.textContent = message;
+      grid.appendChild(box);
+    }
+
+    function fmtInt(n) { return Math.round(Number(n) || 0).toLocaleString(); }
+
+    function fmtDuration(seconds) {
+      var s = Math.round(Number(seconds) || 0);
+      var m = Math.floor(s / 60);
+      var r = s % 60;
+      return m > 0 ? (m + 'm ' + (r < 10 ? '0' : '') + r + 's') : (r + 's');
+    }
+
+    var TRAFFIC_KPIS = [
+      { key: 'activeUsers',        label: 'Active Users',          type: 'int' },
+      { key: 'sessions',           label: 'Sessions',              type: 'int' },
+      { key: 'pageViews',          label: 'Page Views',            type: 'int' },
+      { key: 'newUsers',           label: 'New Users',             type: 'int' },
+      { key: 'engagementRate',     label: 'Engagement Rate',       type: 'pct' },
+      { key: 'avgSessionDuration', label: 'Avg. Session Duration', type: 'duration' }
+    ];
+
+    function trafficChangeHtml(def, kpi) {
+      if (!kpi || !kpi.prev) return '';
+      var diff, text;
+      if (def.type === 'pct') {
+        diff = (kpi.value - kpi.prev) * 100;            // percentage points
+        text = Math.abs(diff).toFixed(1) + ' pts';
+      } else {
+        diff = ((kpi.value - kpi.prev) / kpi.prev) * 100; // percent change
+        text = Math.abs(diff).toFixed(1) + '%';
+      }
+      var cls = diff >= 0 ? 'positive' : 'negative';
+      var arrow = diff >= 0 ? '▲' : '▼';
+      return '<div class="kpi-change ' + cls + '">' + arrow + ' ' + text + ' vs previous period</div>';
+    }
+
+    function renderTrafficKpis(kpis) {
+      var html = '';
+      TRAFFIC_KPIS.forEach(function (def) {
+        var kpi = kpis[def.key] || { value: 0, prev: 0 };
+        var shown = def.type === 'pct' ? ((kpi.value * 100).toFixed(1) + '%')
+                  : def.type === 'duration' ? fmtDuration(kpi.value)
+                  : fmtInt(kpi.value);
+        html += '<div class="kpi-card"><div class="kpi-label">' + def.label + '</div>' +
+                '<div class="kpi-value">' + shown + '</div>' + trafficChangeHtml(def, kpi) + '</div>';
+      });
+      document.getElementById('traffic-kpi-grid').innerHTML = html;
+    }
+
+    function showEmpty(elementId) {
+      var el = document.getElementById(elementId);
+      el.style.height = 'auto';
+      el.innerHTML = '<div class="loading">No data for this period.</div>';
+    }
+
+    function renderTrafficTrend(trend) {
+      var el = document.getElementById('traffic-trend-chart');
+      if (!trend || trend.length === 0) { showEmpty('traffic-trend-chart'); return; }
+      el.style.height = '';
+      var dt = new google.visualization.DataTable();
+      dt.addColumn('date', 'Date');
+      dt.addColumn('number', 'Active users');
+      dt.addColumn('number', 'Sessions');
+      trend.forEach(function (p) {
+        var parts = p.date.split('-');
+        dt.addRow([new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])), p.users, p.sessions]);
+      });
+      var options = {
+        backgroundColor: 'transparent',
+        legend: { position: 'bottom', textStyle: { color: '#B0B8C1' }, alignment: 'center' },
+        hAxis: { textStyle: { color: '#F1F3F4' }, gridlines: { color: '#3A4048' }, format: 'MMM d' },
+        vAxis: { textStyle: { color: '#F1F3F4' }, gridlines: { color: '#3A4048' }, minValue: 0 },
+        chartArea: { width: '88%', height: '68%' },
+        series: {
+          0: { color: '#99DBF8', lineWidth: 3, pointSize: 3 },
+          1: { color: '#D4AF7A', lineWidth: 2, pointSize: 0 }
+        }
+      };
+      new google.visualization.LineChart(el).draw(dt, options);
+    }
+
+    function renderDonut(elementId, rows) {
+      var el = document.getElementById(elementId);
+      if (!rows || rows.length === 0) { showEmpty(elementId); return; }
+      el.style.height = '';
+      var dt = new google.visualization.DataTable();
+      dt.addColumn('string', 'Label');
+      dt.addColumn('number', 'Value');
+      rows.forEach(function (r) { dt.addRow([r.category, r.value]); });
+      var options = {
+        backgroundColor: 'transparent',
+        pieHole: 0.55,
+        colors: DONUT_COLORS,
+        legend: { position: 'right', textStyle: { color: '#B0B8C1' } },
+        pieSliceText: 'percentage',
+        pieSliceTextStyle: { color: '#1E2226', fontSize: 12 },
+        pieSliceBorderColor: '#262B30',
+        chartArea: { left: 10, top: 10, width: '100%', height: '90%' }
+      };
+      new google.visualization.PieChart(el).draw(dt, options);
+    }
+
+    function renderTrafficBar(elementId, rows, color, truncate) {
+      if (!rows || rows.length === 0) { showEmpty(elementId); return; }
+      var shaped = rows.map(function (r) {
+        var label = r.category;
+        if (truncate && label.length > 38) { label = label.substring(0, 36) + '…'; }
+        return { category: label, value: r.value };
+      });
+      renderCategoryBar(elementId, shaped, color, false);
+    }
+
+    function renderTraffic(data) {
+      var r = data.range;
+      document.getElementById('traffic-note').textContent =
+        'Showing ' + r.start + ' to ' + r.end + ', compared with ' + r.prevStart + ' to ' + r.prevEnd + '.';
+      renderTrafficKpis(data.kpis);
+      renderTrafficTrend(data.trend);
+      renderDonut('channel-chart', data.channels);
+      renderTrafficBar('source-chart', data.sources, '#99DBF8', false);
+      renderDonut('device-chart', data.devices);
+      renderTrafficBar('country-chart', data.countries, '#D4AF7A', false);
+      renderTrafficBar('pages-chart', data.pages, '#99DBF8', true);
+      renderTrafficBar('city-chart', data.cities, '#D4AF7A', false);
+    }
+
+    function loadTraffic(source) {
+      if (trafficLoading) return;
+      if (!trafficStart || !trafficEnd) { setTrafficRange(30); }
+      setTrafficLoading(true, source);
+
+      google.script.run
+        .withSuccessHandler(function (data) {
+          if (data.error) {
+            showTrafficError(data.error);
+            setTrafficLoading(false);
+            return;
+          }
+          trafficLoadedOnce = true;
+          lastTrafficData = data;
+          if (currentPage === 'traffic') {
+            renderTraffic(data);
+          } else {
+            pendingTrafficRender = true;
+          }
+          setTrafficLoading(false);
+        })
+        .withFailureHandler(function (err) {
+          showTrafficError('Could not load website traffic: ' + (err && err.message ? err.message : err));
+          setTrafficLoading(false);
+        })
+        .getTrafficData(trafficStart, trafficEnd);
+    }
+
+    setTrafficRange(30);
+  </script>
+</body>
+</html>
